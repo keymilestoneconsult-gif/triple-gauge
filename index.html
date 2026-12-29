@@ -1,0 +1,158 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>SHIROTAN TRIPLE GAUGE</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#050607;overflow:hidden;font-family:Helvetica,Arial,sans-serif;color:#eee}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,#1a1d20,#050607 75%)}
+#stage{position:relative}
+canvas{display:block}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);z-index:5;text-align:center;padding:20px}
+#start button{font-size:20px;padding:14px 42px;border-radius:30px;border:2px solid #ffb340;background:#1a1206;color:#ffb340;font-weight:bold}
+#start p{font-size:13px;color:#ccc;line-height:1.7}
+#hint{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:11px;color:#888;z-index:4}
+</style></head><body>
+<div id="wrap"><div id="stage">
+<canvas id="cv"></canvas>
+<div id="start"><button id="go">START</button>
+<p>GPSスピード / スペアナ / Gメーター<br>位置情報・マイク・モーションの許可が必要です<br>音声は表示のみで録音・送信しません</p></div>
+<div id="hint">画面タップで黒／白文字盤切替</div>
+</div></div>
+<script>
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=0,H=0,skin=0,speed=0,speedT=0,gx=0,gy=0,gxT=0,gyT=0,peakG=0;
+var analyser=null,freq=null,levels=new Array(24).fill(0),peaks=new Array(24).fill(0),demo=true,t0=Date.now();
+function resize(){
+ var vw=innerWidth,vh=innerHeight,landscape=vw>=vh;
+ W=landscape?vw:vh;H=landscape?vh:vw;
+ var st=document.getElementById('stage');
+ st.style.width=W+'px';st.style.height=H+'px';
+ st.style.transform=landscape?'':'rotate(90deg)';
+ cv.width=W*2;cv.height=H*2;cv.style.width=W+'px';cv.style.height=H+'px';
+}
+addEventListener('resize',resize);resize();
+function gauge(cx,cy,r){
+ var g=ctx.createRadialGradient(cx-r*.3,cy-r*.3,r*.1,cx,cy,r);
+ if(skin===0){g.addColorStop(0,'#2b2e33');g.addColorStop(.85,'#0c0d0f');g.addColorStop(1,'#000');}
+ else{g.addColorStop(0,'#ffffff');g.addColorStop(.85,'#e8e2d4');g.addColorStop(1,'#c9c0aa');}
+ ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle=g;ctx.fill();
+ ctx.lineWidth=r*.045;ctx.strokeStyle=skin===0?'#3a3d42':'#222';ctx.stroke();
+ ctx.beginPath();ctx.arc(cx,cy,r*1.02,0,7);ctx.lineWidth=r*.02;
+ ctx.strokeStyle='rgba(255,170,60,.55)';ctx.stroke();
+}
+function label(cx,cy,r,text){
+ ctx.fillStyle=skin===0?'#ffb340':'#333';ctx.font='bold '+(r*.13)+'px Helvetica';
+ ctx.textAlign='center';ctx.fillText(text,cx,cy+r*1.22);
+}
+function drawSpeed(cx,cy,r){
+ gauge(cx,cy,r);
+ var a0=Math.PI*.75,a1=Math.PI*2.25;
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ for(var v=0;v<=180;v+=10){
+  var a=a0+(a1-a0)*v/180,major=v%20===0;
+  var x1=cx+Math.cos(a)*r*.82,y1=cy+Math.sin(a)*r*.82;
+  var x2=cx+Math.cos(a)*r*(major?.70:.76),y2=cy+Math.sin(a)*r*(major?.70:.76);
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+  ctx.lineWidth=major?r*.025:r*.012;ctx.strokeStyle=skin===0?'#fff':'#222';ctx.stroke();
+  if(major){ctx.fillStyle=skin===0?'#fff':'#222';ctx.font='bold '+(r*.15)+'px Helvetica';
+   ctx.fillText(v,cx+Math.cos(a)*r*.55,cy+Math.sin(a)*r*.55);}
+ }
+ var a=a0+(a1-a0)*Math.min(speed,180)/180;
+ ctx.beginPath();ctx.moveTo(cx-Math.cos(a)*r*.15,cy-Math.sin(a)*r*.15);
+ ctx.lineTo(cx+Math.cos(a)*r*.78,cy+Math.sin(a)*r*.78);
+ ctx.lineWidth=r*.035;ctx.strokeStyle='#e02020';ctx.stroke();
+ ctx.beginPath();ctx.arc(cx,cy,r*.09,0,7);ctx.fillStyle='#111';ctx.fill();
+ ctx.fillStyle=skin===0?'#ffb340':'#555';ctx.font='bold '+(r*.11)+'px Helvetica';
+ ctx.fillText('GPS SPEED',cx,cy-r*.32);
+ ctx.fillStyle=skin===0?'#fff':'#111';ctx.font='bold '+(r*.30)+'px Helvetica';
+ ctx.fillText(Math.round(speed),cx,cy+r*.42);
+ ctx.font=(r*.11)+'px Helvetica';ctx.fillText('km/h',cx,cy+r*.62);
+ label(cx,cy,r,'SPEED');
+}
+function drawSpectrum(cx,cy,r){
+ gauge(cx,cy,r);
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,r*.92,0,7);ctx.clip();
+ ctx.fillStyle='#020608';ctx.fillRect(cx-r,cy-r,r*2,r*2);
+ var n=24,bw=r*1.5/n,x0=cx-r*.75,yb=cy+r*.55,bh=r*1.05;
+ for(var i=0;i<n;i++){
+  var segs=Math.round(levels[i]*16),sh=bh/16;
+  for(var k=0;k<segs;k++){
+   var t=k/16;
+   ctx.fillStyle=t>.85?'#ff4030':(t>.6?'#ffe600':(i<8?'#22e066':'#19c8e6'));
+   ctx.fillRect(x0+i*bw+1,yb-(k+1)*sh+1,bw-2,sh-2);
+  }
+  ctx.fillStyle='#fff';ctx.fillRect(x0+i*bw+1,yb-peaks[i]*bh-2,bw-2,2);
+ }
+ ctx.restore();
+ ctx.fillStyle='#9fd8e8';ctx.font='bold '+(r*.11)+'px Helvetica';ctx.textAlign='center';
+ ctx.fillText('SPECTRUM',cx,cy-r*.68);
+ label(cx,cy,r,'SPECTRUM');
+}
+function drawG(cx,cy,r){
+ gauge(cx,cy,r);
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,r*.92,0,7);ctx.clip();
+ if(skin===1){ctx.fillStyle='#101216';ctx.beginPath();ctx.arc(cx,cy-r*.08,r*.62,0,7);ctx.fill();}
+ ctx.strokeStyle=skin===0?'rgba(255,255,255,.35)':'rgba(255,255,255,.4)';ctx.lineWidth=1;
+ [.25,.5,.75,1].forEach(function(f){ctx.beginPath();ctx.arc(cx,cy-r*.08,r*.58*f,0,7);ctx.stroke();});
+ ctx.beginPath();ctx.moveTo(cx-r*.58,cy-r*.08);ctx.lineTo(cx+r*.58,cy-r*.08);
+ ctx.moveTo(cx,cy-r*.66);ctx.lineTo(cx,cy+r*.5);ctx.stroke();
+ var px=cx+Math.max(-1,Math.min(1,gx))*r*.58,py=cy-r*.08-Math.max(-1,Math.min(1,gy))*r*.58;
+ var grd=ctx.createRadialGradient(px,py,0,px,py,r*.16);
+ grd.addColorStop(0,'rgba(255,60,40,1)');grd.addColorStop(1,'rgba(255,60,40,0)');
+ ctx.beginPath();ctx.arc(px,py,r*.16,0,7);ctx.fillStyle=grd;ctx.fill();
+ ctx.beginPath();ctx.arc(px,py,r*.045,0,7);ctx.fillStyle='#ff5040';ctx.fill();
+ ctx.restore();
+ ctx.fillStyle=skin===0?'#ffb340':'#555';ctx.font='bold '+(r*.11)+'px Helvetica';ctx.textAlign='center';
+ ctx.fillText('G-FORCE',cx,cy-r*.72);
+ ctx.fillStyle=skin===0?'#fff':'#111';ctx.font='bold '+(r*.24)+'px Helvetica';
+ var cur=Math.sqrt(gx*gx+gy*gy);
+ ctx.fillText(cur.toFixed(2)+' G',cx,cy+r*.62);
+ ctx.font=(r*.10)+'px Helvetica';ctx.fillStyle=skin===0?'#aaa':'#666';
+ ctx.fillText('PEAK '+peakG.toFixed(2),cx,cy+r*.80);
+ label(cx,cy,r,'G-FORCE');
+}
+function frame(){
+ ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,W,H);
+ speed+=(speedT-speed)*.08;gx+=(gxT-gx)*.25;gy+=(gyT-gy)*.25;
+ var cur=Math.sqrt(gx*gx+gy*gy);if(cur>peakG)peakG=cur;
+ var t=(Date.now()-t0)/1000;
+ for(var i=0;i<24;i++){
+  var v;
+  if(analyser){analyser.getByteFrequencyData(freq);
+   var idx=Math.floor(Math.pow(i/24,1.6)*freq.length*.7)+2;v=freq[idx]/255;}
+  else v=demo?Math.max(0,.35+.5*Math.abs(Math.sin(t*2.2+i*.6))*Math.random()):0;
+  levels[i]+=(v-levels[i])*.5;peaks[i]=Math.max(levels[i],peaks[i]-.008);
+ }
+ var r=Math.min(W/6.4,H*.36),cy=H*.46;
+ drawSpeed(W*.17,cy,r);drawSpectrum(W*.5,cy,r);drawG(W*.83,cy,r);
+ requestAnimationFrame(frame);
+}
+frame();setInterval(function(){if(document.hidden)return;},1000);
+document.getElementById('stage').addEventListener('click',function(e){
+ if(e.target.id==='go')return;skin=skin?0:1;});
+document.getElementById('go').addEventListener('click',function(){
+ document.getElementById('start').style.display='none';demo=false;
+ if(navigator.geolocation)navigator.geolocation.watchPosition(function(p){
+  if(p.coords.speed!=null&&p.coords.speed>=0)speedT=p.coords.speed*3.6;
+ },function(){},{enableHighAccuracy:true,maximumAge:1000});
+ function motion(e){
+  var a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  var landscape=innerWidth>=innerHeight;
+  gxT=(landscape?-a.y:a.x)/9.8;gyT=(landscape?a.x:a.y)/9.8;
+  gxT=Math.max(-1,Math.min(1,gxT));gyT=Math.max(-1,Math.min(1,gyT));
+ }
+ if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){
+  DeviceMotionEvent.requestPermission().then(function(s){
+   if(s==='granted')addEventListener('devicemotion',motion);}).catch(function(){});
+ }else addEventListener('devicemotion',motion);
+ if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}}).then(function(stream){
+   var AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
+   var src=ac.createMediaStreamSource(stream);analyser=ac.createAnalyser();
+   analyser.fftSize=2048;analyser.smoothingTimeConstant=.55;
+   freq=new Uint8Array(analyser.frequencyBinCount);src.connect(analyser);
+  }).catch(function(){demo=true;});
+ }
+ if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});
+});
+</script></body></html>
