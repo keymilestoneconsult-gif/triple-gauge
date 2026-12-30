@@ -145,18 +145,19 @@ document.getElementById('go').addEventListener('click',function(){
   DeviceMotionEvent.requestPermission().then(function(s){
    if(s==='granted')addEventListener('devicemotion',motion);}).catch(function(){});
  }else addEventListener('devicemotion',motion);
+ try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch(e){}
  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}}).then(function(stream){
    var AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
    if(ac.resume)ac.resume();var src=ac.createMediaStreamSource(stream);var gain=ac.createGain();gain.gain.value=6;analyser=ac.createAnalyser();src.connect(gain);gain.connect(analyser);src=null;
    analyser.fftSize=1024;analyser.smoothingTimeConstant=.35;analyser.minDecibels=-85;analyser.maxDecibels=-35;
-   freq=new Uint8Array(analyser.frequencyBinCount);
+   freq=new Uint8Array(analyser.frequencyBinCount);var sink=ac.createGain();sink.gain.value=0;analyser.connect(sink);sink.connect(ac.destination);
   }).catch(function(){demo=false;});
  }
  var wakeLock=null;
  function keepAwake(){if(navigator.wakeLock&&!wakeLock){navigator.wakeLock.request('screen').then(function(w){wakeLock=w;w.addEventListener('release',function(){wakeLock=null;});}).catch(function(){});}}
- keepAwake();var ns=document.getElementById('ns');if(ns)ns.play().catch(function(){});
- document.addEventListener('visibilitychange',function(){if(!document.hidden)keepAwake();var ns=document.getElementById('ns');if(ns)ns.play().catch(function(){});});
+ keepAwake();
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)keepAwake();});
  document.addEventListener('touchend',keepAwake);
 });
 </script></body></html>
