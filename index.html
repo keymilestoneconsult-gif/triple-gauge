@@ -16,7 +16,7 @@ canvas{display:block}
 <canvas id="cv"></canvas>
 <div id="start"><button id="go">START</button>
 <p>GPSスピード / スペアナ / Gメーター<br>位置情報・マイク・モーションの許可が必要です<br>音声は表示のみで録音・送信しません</p></div>
-<div id="hint">画面タップで黒／白文字盤切替</div>
+<video id="ns" muted loop playsinline style="position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none" src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMzbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl10cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAIAAAACAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHVbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUBzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAIAAgBIAAAASAAAAAAAAAABFUxhdmM2My4yNC4xMDAgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqs2V+IiMBEAAADAAQAAAMACDxIllgBAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAC0QAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAIAAEAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAALFAAAADAAAABRzdGNvAAAAAAAAAAEAAANjAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2My4xNi4xMDAAAAAIZnJlZQAAAtltZGF0AAACrQYF//+p3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAQZYiEABb//vfTP8yy7JolgQAAAAhBmiFsQV/+8A=="></video><div id="hint">画面タップで黒／白文字盤切替</div>
 </div></div>
 <script>
 var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
@@ -119,7 +119,7 @@ function frame(){
  for(var i=0;i<24;i++){
   var v;
   if(analyser){analyser.getByteFrequencyData(freq);
-   var idx=Math.floor(Math.pow(i/24,1.6)*freq.length*.7)+2;v=freq[idx]/255;}
+   var idx=Math.floor(Math.pow(i/24,1.6)*freq.length*.7)+2;v=Math.min(1,freq[idx]/170);}
   else v=0;
   levels[i]+=(v-levels[i])*.5;peaks[i]=Math.max(levels[i],peaks[i]-.008);
  }
@@ -138,7 +138,7 @@ document.getElementById('go').addEventListener('click',function(){
  function motion(e){
   var a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
   var landscape=innerWidth>=innerHeight;
-  gxT=(landscape?-a.y:a.x)/9.8;gyT=(landscape?a.x:a.y)/9.8;
+  gxT=(landscape?-a.y:-a.y)/9.8;gyT=(landscape?a.x:a.x)/9.8;
   gxT=Math.max(-1,Math.min(1,gxT));gyT=Math.max(-1,Math.min(1,gyT));
  }
  if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){
@@ -148,15 +148,15 @@ document.getElementById('go').addEventListener('click',function(){
  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}}).then(function(stream){
    var AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
-   var src=ac.createMediaStreamSource(stream);analyser=ac.createAnalyser();
-   analyser.fftSize=2048;analyser.smoothingTimeConstant=.55;
-   freq=new Uint8Array(analyser.frequencyBinCount);src.connect(analyser);
+   if(ac.resume)ac.resume();var src=ac.createMediaStreamSource(stream);var gain=ac.createGain();gain.gain.value=6;analyser=ac.createAnalyser();src.connect(gain);gain.connect(analyser);src=null;
+   analyser.fftSize=1024;analyser.smoothingTimeConstant=.35;analyser.minDecibels=-85;analyser.maxDecibels=-35;
+   freq=new Uint8Array(analyser.frequencyBinCount);
   }).catch(function(){demo=false;});
  }
  var wakeLock=null;
  function keepAwake(){if(navigator.wakeLock&&!wakeLock){navigator.wakeLock.request('screen').then(function(w){wakeLock=w;w.addEventListener('release',function(){wakeLock=null;});}).catch(function(){});}}
- keepAwake();
- document.addEventListener('visibilitychange',function(){if(!document.hidden)keepAwake();});
+ keepAwake();var ns=document.getElementById('ns');if(ns)ns.play().catch(function(){});
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)keepAwake();var ns=document.getElementById('ns');if(ns)ns.play().catch(function(){});});
  document.addEventListener('touchend',keepAwake);
 });
 </script></body></html>
