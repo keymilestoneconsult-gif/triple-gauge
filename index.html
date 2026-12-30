@@ -20,7 +20,7 @@ canvas{display:block}
 </div></div>
 <script>
 var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-var W=0,H=0,skin=0,speed=0,speedT=0,gx=0,gy=0,gxT=0,gyT=0,peakG=0;
+var W=0,H=0,skin=0,speed=0,speedT=0,gx=0,gy=0,gxT=0,gyT=0,peakG=0,baseX=null,baseY=null,baseN=0,micMsg='MIC --';
 var analyser=null,freq=null,levels=new Array(24).fill(0),peaks=new Array(24).fill(0),demo=false,t0=Date.now();
 function resize(){
  var vw=innerWidth,vh=innerHeight,landscape=vw>=vh;
@@ -125,7 +125,7 @@ function frame(){
  }
  var r=Math.min(W/6.4,H*.36),cy=H*.46;
  drawSpeed(W*.17,cy,r);drawSpectrum(W*.5,cy,r);drawG(W*.83,cy,r);
- requestAnimationFrame(frame);
+ ctx.fillStyle='#888';ctx.font='11px Helvetica';ctx.textAlign='left';ctx.fillText(micMsg,10,H-10);requestAnimationFrame(frame);
 }
 frame();setInterval(function(){if(document.hidden)return;},1000);
 document.getElementById('stage').addEventListener('click',function(e){
@@ -138,23 +138,26 @@ document.getElementById('go').addEventListener('click',function(){
  function motion(e){
   var a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
   var landscape=innerWidth>=innerHeight;
-  gxT=(landscape?-a.y:-a.y)/9.8;gyT=(landscape?a.x:a.x)/9.8;
+  var rx=-a.y/9.8,ry=a.x/9.8;
+  if(baseX===null){baseX=rx;baseY=ry;baseN=1;}
+  else if(baseN<60){baseN++;baseX+=(rx-baseX)/baseN;baseY+=(ry-baseY)/baseN;}
+  gxT=rx-baseX;gyT=ry-baseY;
   gxT=Math.max(-1,Math.min(1,gxT));gyT=Math.max(-1,Math.min(1,gyT));
  }
  if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){
   DeviceMotionEvent.requestPermission().then(function(s){
-   if(s==='granted')addEventListener('devicemotion',motion);}).catch(function(){});
+   if(s==='granted')addEventListener('devicemotion',motion);}).catch(function(e){micMsg='MIC NG '+(e&&e.name||'');});
  }else addEventListener('devicemotion',motion);
  var AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
  ac.resume();
  analyser=ac.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.35;analyser.minDecibels=-85;analyser.maxDecibels=-35;
  freq=new Uint8Array(analyser.frequencyBinCount);
  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}}).then(function(stream){
+  micMsg='MIC ...';navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).catch(function(){return navigator.mediaDevices.getUserMedia({audio:true});}).then(function(stream){micMsg='MIC ON';
    ac.resume();
    var src=ac.createMediaStreamSource(stream);var gain=ac.createGain();gain.gain.value=6;
    src.connect(gain);gain.connect(analyser);
-  }).catch(function(){});
+  }).catch(function(e){micMsg='MIC NG '+(e&&e.name||'');});
  }
  var wakeLock=null;
  function keepAwake(){if(navigator.wakeLock&&!wakeLock){navigator.wakeLock.request('screen').then(function(w){wakeLock=w;w.addEventListener('release',function(){wakeLock=null;});}).catch(function(){});}}
