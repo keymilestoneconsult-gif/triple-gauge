@@ -21,7 +21,7 @@ canvas{display:block}
 <script>
 var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 var W=0,H=0,skin=0,speed=0,speedT=0,gx=0,gy=0,gxT=0,gyT=0,peakG=0;
-var analyser=null,freq=null,levels=new Array(24).fill(0),peaks=new Array(24).fill(0),demo=true,t0=Date.now();
+var analyser=null,freq=null,levels=new Array(24).fill(0),peaks=new Array(24).fill(0),demo=false,t0=Date.now();
 function resize(){
  var vw=innerWidth,vh=innerHeight,landscape=vw>=vh;
  W=landscape?vw:vh;H=landscape?vh:vw;
@@ -120,7 +120,7 @@ function frame(){
   var v;
   if(analyser){analyser.getByteFrequencyData(freq);
    var idx=Math.floor(Math.pow(i/24,1.6)*freq.length*.7)+2;v=freq[idx]/255;}
-  else v=demo?Math.max(0,.35+.5*Math.abs(Math.sin(t*2.2+i*.6))*Math.random()):0;
+  else v=0;
   levels[i]+=(v-levels[i])*.5;peaks[i]=Math.max(levels[i],peaks[i]-.008);
  }
  var r=Math.min(W/6.4,H*.36),cy=H*.46;
@@ -151,8 +151,12 @@ document.getElementById('go').addEventListener('click',function(){
    var src=ac.createMediaStreamSource(stream);analyser=ac.createAnalyser();
    analyser.fftSize=2048;analyser.smoothingTimeConstant=.55;
    freq=new Uint8Array(analyser.frequencyBinCount);src.connect(analyser);
-  }).catch(function(){demo=true;});
+  }).catch(function(){demo=false;});
  }
- if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});
+ var wakeLock=null;
+ function keepAwake(){if(navigator.wakeLock&&!wakeLock){navigator.wakeLock.request('screen').then(function(w){wakeLock=w;w.addEventListener('release',function(){wakeLock=null;});}).catch(function(){});}}
+ keepAwake();
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)keepAwake();});
+ document.addEventListener('touchend',keepAwake);
 });
 </script></body></html>
